@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Host Education Builder</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d0d0d; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .thinking-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
+    .thinking-dot:nth-child(2) { animation-delay:.2s; }
+    .thinking-dot:nth-child(3) { animation-delay:.4s; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+    .fade-in { animation: fadeUp .3s ease-out forwards; }
+    @keyframes popIn { from{opacity:0;transform:scale(.94)} to{opacity:1;transform:scale(1)} }
+    .pop-in { animation: popIn .2s ease-out forwards; }
+  </style>
+</head>
+<body><div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ═══════════════════════════════════════════
+// FOCUS AREAS
+// ═══════════════════════════════════════════
+
+const FOCUS_CATS = [
+  { id:'operational', label:'Operational',  color:'#f59e0b' },
+  { id:'emotional',   label:'Emotional',    color:'#a78bfa' },
+  { id:'social',      label:'Social',       color:'#22d3ee' },
+  { id:'narrative',   label:'Narrative',    color:'#34d399' },
+];
+
+const ALL_AREAS = [
+  { id:'safety',       label:'Safety & Protection',    cat:'operational' },
+  { id:'timing',       label:'Timing & Precision',     cat:'operational' },
+  { id:'logistics',    label:'Logistics',              cat:'operational' },
+  { id:'transport',    label:'Transportation',         cat:'operational' },
+  { id:'comms',        label:'Communication',          cat:'operational' },
+  { id:'equipment',    label:'Equipment & Prep',       cat:'operational' },
+  { id:'stewardship',  label:'Emotional Stewardship',  cat:'emotional' },
+  { id:'anticipation', label:'Anticipation',           cat:'emotional' },
+  { id:'awe',          label:'Awe & Wonder',           cat:'emotional' },
+  { id:'trust',        label:'Trust Building',         cat:'emotional' },
+  { id:'belonging',    label:'Belonging',              cat:'emotional' },
+  { id:'group',        label:'Group Psychology',       cat:'social' },
+  { id:'crowd',        label:'Crowd Energy',           cat:'social' },
+  { id:'fandom',       label:'Fandom & Identity',      cat:'social' },
+  { id:'inclusion',    label:'Inclusion',              cat:'social' },
+  { id:'conflict',     label:'Conflict Management',    cat:'social' },
+  { id:'storytelling', label:'Storytelling',           cat:'narrative' },
+  { id:'knowledge',    label:'Contextual Knowledge',   cat:'narrative' },
+  { id:'memory',       label:'Memory Creation',        cat:'narrative' },
+  { id:'pacing',       label:'Pacing',                 cat:'narrative' },
+  { id:'presence',     label:'Host Presence',          cat:'narrative' },
+];
+
+const AREA_PATTERNS = [
+  ['safety',       /safe|protect|danger|harm|injur|glass|visor|risk/],
+  ['timing',       /timing|precise|exact|window|minute|second|countdown/],
+  ['logistics',    /logistics|coordinat|manag|setup|organiz|flow/],
+  ['transport',    /transport|travel|route|bus|car|walk|get there|location/],
+  ['comms',        /communicat|message|inform|update|notify/],
+  ['equipment',    /equipment|gear|tool|material|supply|kit/],
+  ['stewardship',  /steward|responsib|carry|weight|emotional/],
+  ['anticipation', /anticipat|expect|build.?up|excit|countdown/],
+  ['awe',          /awe|wonder|amaz|rare|once.in|stunning/],
+  ['trust',        /trust|confidence|credib|depend/],
+  ['belonging',    /connect|belong|togeth|bond|shared/],
+  ['group',        /group|strang|collect|gathering/],
+  ['crowd',        /crowd|energy|atmospher|vibe|cheer/],
+  ['fandom',       /fan|passion|team|devot|ident|supporter/],
+  ['inclusion',    /inclus|accessib|divers|everyone|welcom/],
+  ['conflict',     /conflict|tension|disagree|anger|hostile/],
+  ['storytelling', /stor|narrat|context|explain/],
+  ['knowledge',    /know|educat|science|histor|fact|expert/],
+  ['memory',       /memory|remember|photo|capture/],
+  ['pacing',       /pac|rhythm|slow|fast|tempo|flow/],
+  ['presence',     /presence|guid|facilitat|show.up/],
+];
+
+// ═══════════════════════════════════════════
+// JOURNEY
+// ═══════════════════════════════════════════
+
+const JOURNEY_PHASES = [
+  { id:'pdp',       label:'Discovery & PDP',   note:'Trust and aspiration' },
+  { id:'prearrive', label:'Pre-Arrival',        note:'Confidence and anticipation' },
+  { id:'arrival',   label:'Arrival',            note:'Orientation and grounding' },
+  { id:'during',    label:'During Experience',  note:'Pacing and emotional arc' },
+  { id:'peak',      label:'Peak Moment',        note:'Protect the moment' },
+  { id:'departure', label:'Departure',          note:'Emotional completion' },
+  { id:'post',      label:'Post-Experience',    note:'Memory and connection' },
+];
+
+const AREA_PHASES = {
+  safety:['arrival','during','peak'], timing:['prearrive','during','peak'],
+  logistics:['prearrive','arrival','during'], transport:['prearrive','arrival','departure'],
+  comms:['pdp','prearrive','arrival'], equipment:['prearrive','arrival'],
+  stewardship:['arrival','during','peak','departure'], anticipation:['pdp','prearrive','during'],
+  awe:['during','peak'], trust:['pdp','prearrive','arrival'], belonging:['during','post'],
+  group:['arrival','during','peak'], crowd:['during','peak'], fandom:['pdp','during','peak'],
+  inclusion:['pdp','arrival','during'], conflict:['during','peak','departure'],
+  storytelling:['prearrive','during','departure'], knowledge:['prearrive','during'],
+  memory:['peak','departure','post'], pacing:['arrival','during','peak'], presence:['arrival','during','peak'],
+};
+
+const PHASE_ROLE_DEFAULT = {
+  pdp:'Create trust and set honest expectations',
+  prearrive:'Build confidence and reduce uncertainty',
+  arrival:'Orient guests and establish emotional grounding',
+  during:'Manage pacing, energy, and the emotional arc',
+  peak:'Protect the moment — remove all friction',
+  departure:'Close the arc and create space for reflection',
+  post:'Reinforce memory and lasting connection',
+};
+
+const PHASE_ROLE_BY_MOMENT = {
+  fifa: {
+    pdp:       'Set honest expectations — this is experiencing FIFA through local people, not just watching a match',
+    prearrive: 'FIFA logistics are complex; manage uncertainty before it compounds into anxiety',
+    arrival:   'Some guests arrive loud and tribal; some arrive nervous. Read the room early and set the social tone',
+    during:    'Manage the arc — pre-match buildup, in-match intensity, halftime energy shift',
+    peak:      'Goals, big calls, the final whistle — know when to get out of the way and let the moment land',
+    departure: 'A win, a loss, and a draw all feel different. Know how to close each one without forcing a tone',
+    post:      'A personal follow-up that references something specific from the experience reinforces what made it real',
+  },
+  eclipse: {
+    pdp:       'Create trust and accurate expectations — overpromising viewing conditions is a common failure mode',
+    prearrive: 'Weather uncertainty and travel complexity are high; proactive communication reduces arrival anxiety',
+    arrival:   'Many guests arrive carrying years of anticipation. Grounding them in the first 10 minutes sets everything',
+    during:    'Narrate the build-up so guests know what is happening before it happens. Equipment guidance matters here',
+    peak:      'In the final moments before totality — stop talking. Let the moment land on its own',
+    departure: 'Guests often need time to process what just happened. Closing matters more than in almost any other experience',
+    post:      'Guests may still be processing days later. A thoughtful message completes the emotional arc',
+  },
+};
+
+function getPhaseRole(phaseId, moment) {
+  return PHASE_ROLE_BY_MOMENT[moment]?.[phaseId] || PHASE_ROLE_DEFAULT[phaseId];
+}
+
+// ═══════════════════════════════════════════
+// DECK STRUCTURE + CONTENT
+// ═══════════════════════════════════════════
+
+const DECK_BEATS = [
+  { id:'selected',    title:'You Were Selected'            },
+  { id:'why-matters', title:'Why This Moment Matters'      },
+  { id:'different',   title:'What Makes This Different'    },
+  { id:'identity',    title:'What It Means to Be This Host'},
+  { id:'journey',     title:'Guest Journey'                }, // permanent section
+  { id:'great',       title:'What Great Looks Like'        },
+  { id:'mistakes',    title:'Common Mistakes'              },
+  { id:'operational', title:'Operational Readiness'        },
+  { id:'support',     title:'Airbnb Support'               },
+  { id:'success',     title:'Success Looks Like'           },
+  { id:'closing',     title:'Closing Standard'             },
+];
+
+// Platform sensitivity flags — beats that need careful language
+const PLATFORM_SENSITIVE = new Set(['operational', 'support', 'success']);
+
+const BEAT_CONTENT = {
+  fifa: {
+    'selected':    "The hosts in this activation understand local culture at a level that makes a genuine difference. What sets them apart isn't just experience — it's the ability to turn a global event into something that feels personal. FIFA asks something specific: make strangers feel at home in your city, during the most charged sporting moment of the year.",
+    'why-matters': "The World Cup brings millions of people to cities that become temporary global villages. For many guests, this is a once-in-a-generation trip — planned for months, emotionally invested, tied to a team and a nation. The city isn't just a backdrop. It's part of the experience. Hosts are the human bridge between the spectacle and something real.",
+    'different':   "Match day guests don't arrive in a standard emotional state. They may be celebrating, nervous, tribal, loud, or quietly overwhelmed. The energy before kickoff is nothing like it is at halftime, or after a loss. Great FIFA hosts know they're managing a group arc — not a static group.",
+    'identity':    "Being a FIFA host is less about entertaining fans and more about managing shared experience. Strangers become temporarily unified around a result. The host isn't the main event — the match is. The job is to create the conditions for those strangers to experience it together in a way that feels meaningful, not just convenient.",
+    'journey':     "The host relationship starts before guests arrive. From the PDP that creates trust and honest expectations, through welcome messaging that sets the tone, through pre-arrival communication that handles FIFA's complex logistics, through the match arc itself, and into the post-experience follow-up — each moment is an opportunity to deepen the experience or erode it. Great FIFA hosts think about all of it, not just the 90 minutes.",
+    'great':       "Great FIFA hosts read the room. They know when the group needs energy and when it needs calm, when a win calls for celebration and when a loss needs space. They don't force one tone onto the group. They actively shape the atmosphere at key moments — arrival, kickoff, halftime, the final whistle — while staying out of the way when the match takes over.",
+    'mistakes':    "The biggest mistake FIFA hosts make is assuming the group energy will manage itself. It won't. Guests arrive with very different expectations, investment levels, and emotional states. Hosts who don't actively shape the room early spend the rest of the experience reacting to it. The second failure: treating this like a normal hosting situation when the stakes for guests are anything but normal.",
+    'operational': "Timing and logistics need to be invisible. Guests shouldn't be thinking about the setup, transportation, or food — those should be handled before anyone arrives. The goal isn't flawless execution for its own sake. It's removing every friction point so guests can be fully present from the moment they walk in.",
+    'support':     "During a major tournament, Airbnb has dedicated support capacity — escalation paths and real-time response for situations that fall outside normal hosting. Hosts should know exactly who to contact and how, before anything goes wrong. That clarity matters for how confidently hosts carry themselves with guests.",
+    'success':     "Success is strangers leaving with inside jokes. Guests from different countries who ended up celebrating the same goal together. Success looks like guests who experienced FIFA through local people, not just beside them. What happened in that room that couldn't have happened watching from a hotel?",
+    'closing':     "What guests remember isn't the score. It's how they felt during the match — whether they were included, whether they felt the energy of the city, whether something happened that couldn't have happened watching alone. The closing standard: guests should leave feeling they were part of something, not spectators of something.",
+  },
+  eclipse: {
+    'selected':    "The hosts in this activation already know how to create meaningful moments. What's different here is the scale of what they're being asked to carry. An eclipse host isn't running an astronomy activity — they're stewarding a moment guests may have planned for years, in some cases their entire life.",
+    'why-matters': "Total solar eclipses happen once in a generation at any given location. Many guests have traveled thousands of miles and years of anticipation to this point. Three minutes of totality. Then it's over. Hosts are standing at the edge of something guests will remember for the rest of their lives.",
+    'different':   "Eclipse guests are not typical experience guests. Many have been planning this trip for years. Some have seen eclipses before and carry strong expectations; others have no reference point at all. Arrival anxiety is common. The difference between a great eclipse host and a good one is the ability to read where guests are when they show up, and adjust accordingly.",
+    'identity':    "An eclipse host carries something most experience hosts are never asked to carry: the weight of an irreplaceable moment. If a guest misses totality — because of positioning, confusion, or poor guidance — that experience is gone permanently. Hosts who understand this carry it differently from those who don't.",
+    'journey':     "An eclipse experience starts weeks before the event and continues days after. From the PDP that builds trust and accurate expectations, through pre-arrival communication that manages weather and travel uncertainty, through the experience itself, to the post-experience moment when guests are still processing what happened — great eclipse hosts think about the full arc, not just totality.",
+    'great':       "Great eclipse hosts remove uncertainty before guests ask for it. They narrate the build-up so guests know what's happening before it happens. They give safety guidance in a way that feels like care, not compliance. And in the final minutes before totality, they know to stop talking and let the moment land.",
+    'mistakes':    "The most common failure isn't being unprepared — it's misreading when to lead and when to get out of the way. Hosts who over-explain during the final moments. Hosts who assume guests understood the equipment without a real demonstration. Hosts who treat a once-in-a-generation experience like an educational lecture.",
+    'operational': "Eclipse operations have no margin for error. Timing is absolute. Equipment needs to be distributed before guests need it. Viewing position needs to be established before the crowd arrives. Weather contingencies need to exist before weather changes. Every operational gap has a direct emotional consequence — a guest who missed their moment because something wasn't ready.",
+    'support':     "Airbnb is actively present at eclipse activations — with dedicated support, escalation paths, and on-call resources for the unpredictable. Hosts should know what to do if a guest has a medical concern, if weather changes plans, or if equipment fails. Having that clarity before the day changes how confidently hosts carry themselves.",
+    'success':     "Success is guests standing in the parking lot after totality, some quietly crying, some laughing, some just looking at each other. Success is guests who felt genuinely guided through something rare and came out the other side feeling like they experienced it — not just witnessed it from a safe distance.",
+    'closing':     "Guests will forget the exact timeline. They will remember whether they felt wonder, confusion, stress, connection, or calm. They will remember the host who made them feel prepared. They will remember the silence of the moment itself. That is what you are responsible for shaping.",
+  },
+  default: {
+    'selected':    "The hosts in this activation already know how to create meaningful moments. What's different here is the specific kind of responsibility they're being asked to carry. This is not a standard experience, and it will require more than standard hosting.",
+    'why-matters': "Guests are arriving with something specific — an expectation, an emotional investment, a reason for being here that goes beyond the activity itself. Understanding that is the foundation of everything this deck teaches.",
+    'different':   "Guests for this moment may arrive energized, anxious, emotional, overwhelmed, or deeply social. Great hosts know how to read the energy instead of forcing one tone onto the group.",
+    'identity':    "A host for this moment is being asked to carry something most experience hosts are never asked to carry. Understanding that responsibility — and what it asks of them — is the core of this education.",
+    'journey':     "The host relationship starts before guests arrive and continues after they leave. From the PDP that creates trust, through pre-arrival communication, through the experience itself, to the post-experience follow-up — great hosts think about the full arc.",
+    'great':       "Great hosts know when to guide the moment and when to get out of the way. They read the room, shape the energy at key transitions, and create the conditions for something real to happen between guests.",
+    'mistakes':    "The most common failure isn't inexperience — it's misreading the emotional register of the moment. Treating something personal as transactional. Filling silence that should be left open. Managing logistics when guests need presence.",
+    'operational': "Operational readiness isn't about checklists. It's about removing the friction that prevents guests from being fully present. Every logistics gap has a direct impact on the emotional quality of the experience.",
+    'support':     "Hosts are not doing this alone. Airbnb provides dedicated support for this activation — escalation paths and real-time resources for situations that fall outside normal hosting. Know who to contact and how before anything goes wrong.",
+    'success':     "Success is guests who felt genuinely guided through something meaningful and left feeling they experienced something they couldn't have experienced on their own.",
+    'closing':     "What guests remember isn't the operational details — it's how they felt. That feeling is what you are responsible for shaping. That is what you said yes to.",
+  },
+};
+
+function getBeatContent(beatId, moment) {
+  return BEAT_CONTENT[moment]?.[beatId] || BEAT_CONTENT.default[beatId] || '';
+}
+
+// ═══════════════════════════════════════════
+// DETECTION
+// ═══════════════════════════════════════════
+
+function detectMoment(s) {
+  if (/eclip|edlips|totality|solar.event|celestial/.test(s)) return 'eclipse';
+  if (/fifa|world.cup|soccer|football|match|stadium/.test(s)) return 'fifa';
+  if (/new.year|nye/.test(s)) return 'nye';
+  if (/pride/.test(s)) return 'pride';
+  if (/cooking|class|workshop/.test(s)) return 'cooking';
+  if (/day.trip|tour|hike/.test(s)) return 'daytrip';
+  if (/cherry.blossom|sakura|blossom|bloom|foliage|fall.leave|autumn.leave/.test(s)) return 'seasonal';
+  if (/festival|carnival|parade/.test(s)) return 'festival';
+  if (/concert|music|coachella|bonnaroo/.test(s)) return 'music';
+  if (/marathon|race|triathlon/.test(s)) return 'sports';
+  return null;
+}
+
+// Returns true when a producer has given enough context to infer intent
+// even if no specific event keyword was matched
+function hasRichContext(s) {
+  const hasLength = s.length > 55;
+  const hasActivationLanguage = /cultural.moment|adapt|activat|supply|host|experience|moment|season|event|guest|pilot|field|educati/.test(s);
+  return hasLength && hasActivationLanguage;
+}
+
+// Extract a short descriptive label from an unrecognized description
+function inferActivationLabel(s) {
+  if (/cherry.blossom|sakura|blossom|bloom/.test(s)) return 'cherry blossom season';
+  if (/foliage|fall.leave|autumn/.test(s)) return 'fall foliage season';
+  if (/winter|snow|ski/.test(s)) return 'winter season';
+  if (/summer|beach|coast/.test(s)) return 'summer season';
+  if (/holiday|christmas|hanukkah|thanksgiving/.test(s)) return 'holiday season';
+  if (/festival|carnival|parade/.test(s)) return 'festival activation';
+  if (/concert|music/.test(s)) return 'music event';
+  if (/marathon|race/.test(s)) return 'race event';
+  if (/cultural.moment/.test(s)) return 'Cultural Moments activation';
+  if (/adapt/.test(s)) return 'adapted supply activation';
+  return 'this moment';
+}
+
+function detectMode(s) {
+  return /noticed|saw|happened|pattern|learned|found|pilot|last time|we ran|feedback|field/.test(s)
+    ? 'observational' : 'exploratory';
+}
+
+function detectAreas(text) {
+  const s = text.toLowerCase();
+  return AREA_PATTERNS.filter(([,pat]) => pat.test(s)).map(([id]) => id);
+}
+
+function analyzeBalance(ids) {
+  const counts = { operational:0, emotional:0, social:0, narrative:0 };
+  ids.forEach(id => { const a = ALL_AREAS.find(x=>x.id===id); if(a) counts[a.cat]++; });
+  const total = Object.values(counts).reduce((a,b)=>a+b,0);
+  const missing = Object.entries(counts).filter(([,v])=>v===0).map(([k])=>k);
+  return { counts, total, missing };
+}
+
+function buildJourneyMap(activeIds, moment) {
+  return JOURNEY_PHASES.map(phase => ({
+    ...phase,
+    areas: activeIds.filter(id => (AREA_PHASES[id]||[]).includes(phase.id)),
+    role: getPhaseRole(phase.id, moment),
+  }));
+}
+
+// ═══════════════════════════════════════════
+// CONVERSATION ENGINE
+// ═══════════════════════════════════════════
+
+const MOMENT_LABELS = {
+  eclipse:'Eclipse', fifa:'FIFA World Cup', nye:"New Year's Eve",
+  pride:'Pride', cooking:'Cooking Class', daytrip:'Day Trip',
+  seasonal:'Seasonal Activation', festival:'Festival', music:'Music Event',
+  sports:'Sports Event', generic:'Custom Activation'
+};
+
+function momentSynthesis(moment, mode, raw) {
+  const label = MOMENT_LABELS[moment] || moment;
+  const isObs = mode === 'observational';
+
+  const texts = {
+    eclipse: isObs
+      ? `Got it — you have field data on eclipse hosting.\n\nWhat's the pattern? What are hosts getting right at the moments that matter most — and where are they falling short?`
+      : `Got it — ${label} activation, first time building this.\n\nThe core challenge is specific: hosts are being asked to steward a moment guests may have planned for years and traveled thousands of miles to experience. Three minutes of totality. No second chance.\n\nThe failure mode I see most often in eclipse education is overweighting technical preparation and underweighting the emotional responsibility. Hosts who know the orbital mechanics but don't know how to carry the weight of what they're holding fall short of what guests actually need.\n\nWhat's the most important thing you're worried hosts won't understand going in?`,
+    fifa: isObs
+      ? `Got it — you have field learnings on FIFA hosting. What's the pattern that keeps coming up?\n\nWhat are hosts consistently getting right, and where does the experience break down?`
+      : `Got it — ${label} activation, first time building this.\n\nThis one is specific: FIFA guests don't experience one emotional peak. The energy builds, shifts, releases, and sometimes crashes across the full match arc — pre-match, in-match, halftime, the final whistle. Hosts who understand that manage the room completely differently from hosts who don't.\n\nThe other thing worth naming early: your guest group will not be homogeneous. Some guests arrive loud and tribal. Some arrive nervous. Some arrive drunk. Some are deeply emotionally invested; others are just along. Great FIFA hosts know how to read the room instead of imposing a single tone.\n\nWhat's the most important thing you're worried hosts won't understand?`,
+    nye: isObs
+      ? `Got it — you have NYE hosting experience. What's the clearest pattern?`
+      : `Got it — ${label} activation. Guests aren't just celebrating — they're marking a transition. The emotional stakes are collective and personal at the same time.\n\nWhat's the specific thing you want hosts to understand about why this night is different from a standard experience?`,
+    cooking: isObs
+      ? `Got it — field data on cooking class hosting. What are hosts getting right and missing?`
+      : `Got it — ${label} activation. The central challenge is participation confidence: some guests feel embarrassed, left behind, or overskilled. Pacing and reading the group matter more than culinary instruction.\n\nWhat's the host behavior you most need to shape?`,
+    daytrip: isObs
+      ? `Got it — you have day trip hosting experience. What are hosts consistently getting right and missing?`
+      : `Got it — ${label}. These live and die by trust and logistics. Guests hand over their entire day. The biggest risk is a host who's operationally competent but doesn't understand the weight of that trust.\n\nWhat's the specific challenge you're building this for?`,
+  };
+
+  if (!texts[moment]) {
+    return isObs
+      ? `Got it — you have field data on this. What's the clearest pattern? What are hosts consistently getting right, and where does the experience break down?`
+      : `Got it — ${label}.\n\nWhat's the specific thing you want hosts to understand about this moment that they wouldn't naturally get right on their own? What's the responsibility it puts on them that a standard hosting situation doesn't?`;
+  }
+
+  return texts[moment];
+}
+
+function inferredSynthesis(raw, mode) {
+  const label = inferActivationLabel(raw);
+  const isCultural = /cultural.moment/.test(raw);
+  const isAdapted  = /adapt|adapted supply/.test(raw);
+  const isObs      = mode === 'observational';
+
+  let opener;
+  if (isCultural && isAdapted) {
+    opener = `Got it — Cultural Moments activation, adapting existing supply around ${label}.`;
+  } else if (isCultural) {
+    opener = `Got it — Cultural Moments activation around ${label}.`;
+  } else if (isAdapted) {
+    opener = `Got it — adapted supply activation built around ${label}.`;
+  } else {
+    opener = `Got it — ${label}.`;
+  }
+
+  if (isObs) {
+    return `${opener}\n\nWhat field patterns are you working from? What are hosts getting right at the moments that matter, and where do things break down?`;
+  }
+
+  return `${opener}\n\nWhat's the host type, and what does this moment ask of them that standard hosting doesn't? What's the responsibility they need to carry that they might not fully appreciate going in?`;
+}
+
+function responsibilitySynthesis(s, knowledge) {
+  const isSafety   = /safe|harm|danger|eye|glass|protect/.test(s);
+  const isEmotion  = /weight|disappoint|miss|feel|emotion|meaning|trust/.test(s);
+  const isLogistic = /logistics|timing|transport|location|position|where/.test(s);
+  const isGroup    = /group|crowd|energy|social|people|guest/.test(s);
+
+  let frame, risks;
+
+  if (isSafety) {
+    frame = "Safety as responsibility, not compliance — that's the right frame. The way you teach safety determines whether hosts absorb it as a rule they follow or a responsibility they actually feel.";
+    risks = "The likely failure modes: hosts who brief safety in a way that feels like a liability disclaimer, hosts who assume guests read the pre-arrival instructions, and hosts who aren't prepared for the guest who panics or freezes in the moment.";
+  } else if (isEmotion) {
+    frame = "That's the real thing. Guests aren't just buying a ticket — they're trusting someone with something that matters to them. A host who understands that carries it differently.";
+    risks = "The likely failure modes: hosts who default to logistics when guests need emotional grounding, hosts who fill silence that should be held, and hosts who treat a significant moment like a transaction.";
+  } else if (isGroup) {
+    frame = "Group dynamics are underrated in host education. A group that arrives unified doesn't stay that way — energy shifts across the experience, and the host is largely responsible for shaping those shifts.";
+    risks = "The likely failure modes: hosts who don't actively set the social tone early, hosts who don't know how to re-engage a flat or fractured group, and hosts who assume the experience will carry itself.";
+  } else if (isLogistic) {
+    frame = "Operational precision in service of presence — that's the right frame. Every logistics failure steals attention from the experience itself.";
+    risks = "The likely failure modes: hosts who are technically prepared but emotionally absent, hosts who over-explain logistics to guests who just want to be present, and hosts who haven't planned for what happens when something goes wrong.";
+  } else {
+    frame = "There's a specific kind of responsibility here — something most experience hosts haven't been asked to carry before. That distinction is what this deck needs to make real.";
+    risks = "The likely failure modes are usually a mix: operational gaps and misread emotional moments. Hosts who are technically ready but haven't thought about the human part.";
+  }
+
+  return `${frame}\n\n${risks}\n\nAnything else on the risk list — or is there enough to start building the outline?`;
+}
+
+function generateResponse(input, stage, knowledge) {
+  const s = input.toLowerCase();
+
+  if (stage === 'initial') {
+    const moment = detectMoment(s);
+    const mode   = detectMode(s);
+
+    if (!moment) {
+      // If the producer gave enough context to infer intent, synthesize and move forward
+      if (hasRichContext(s)) {
+        const detected = detectAreas(s);
+        return {
+          text: inferredSynthesis(s, mode),
+          stage: mode === 'observational' ? 'observational_patterns' : 'responsibility',
+          areas: detected,
+          knowledge: { ...knowledge, moment:'generic', mode, inferredLabel: inferActivationLabel(s) }
+        };
+      }
+      // Genuinely unclear — ask once, plainly
+      const attempts = knowledge._attempts || 0;
+      const nextK = { ...knowledge, _attempts: attempts + 1 };
+      return {
+        text: attempts === 0
+          ? "What moment is this for? Tell me about the event, the host type, and where you are in the process."
+          : "What's the activation — eclipse, FIFA, a cultural moment, a seasonal activation? Give me enough to work with.",
+        stage:'initial', areas:[], knowledge:nextK
+      };
+    }
+
+    const detected = detectAreas(s);
+    // For generic moment types, use inferredSynthesis to echo producer's own language back
+    const useInferred = ['seasonal','festival','music','sports'].includes(moment);
+    return {
+      text: useInferred ? inferredSynthesis(s, mode) : momentSynthesis(moment, mode, s),
+      stage: mode === 'observational' ? 'observational_patterns' : 'responsibility',
+      areas: detected,
+      knowledge: { ...knowledge, moment: useInferred ? 'generic' : moment, mode, inferredLabel: useInferred ? inferActivationLabel(s) : undefined }
+    };
+  }
+
+  if (stage === 'observational_patterns') {
+    const areas = detectAreas(s);
+    return {
+      text:`Good. So there's a real pattern to work from — that's a stronger foundation than building from assumptions.\n\nHere's what I want to understand: what do hosts consistently misjudge? Not the logistics — the judgment calls. What's the failure in reading the room?`,
+      stage:'observational_judgment', areas,
+      knowledge: { ...knowledge, patterns: s.slice(0,300) }
+    };
+  }
+
+  if (stage === 'observational_judgment') {
+    return {
+      text:`That's the teaching insight. The deck needs to build judgment, not just compliance.\n\nI have enough to put together a solid first draft. Want me to generate the outline now, or is there something specific that needs to be in it first?`,
+      stage:'offer_generate',
+      knowledge: { ...knowledge, judgment: s.slice(0,300) }
+    };
+  }
+
+  if (stage === 'responsibility') {
+    const areas = detectAreas(s);
+    return {
+      text: responsibilitySynthesis(s, knowledge),
+      stage: 'risks', areas,
+      knowledge: { ...knowledge, responsibility: s.slice(0,300) }
+    };
+  }
+
+  if (stage === 'risks') {
+    const isReady = /enough|go|ready|start|build|generate|outline|yes|sure/.test(s);
+    if (isReady) {
+      return { text:"Generating the outline now.", stage:'generating', knowledge, action:'generate' };
+    }
+    return {
+      text:`Good. Last thing before I start: what does success look like for a guest who experienced this perfectly? Not 'they had a great time' — what specifically did they feel or take away?`,
+      stage:'success',
+      knowledge: { ...knowledge, risks: s.slice(0,300) }
+    };
+  }
+
+  if (stage === 'success') {
+    return {
+      text:`That's the target the whole deck points toward.\n\nI have enough to build a strong first draft. Want me to generate the outline now?`,
+      stage:'offer_generate',
+      knowledge: { ...knowledge, success: s.slice(0,300) }
+    };
+  }
+
+  if (stage === 'offer_generate') {
+    const isYes = /yes|go|sure|do.it|generate|let.?s|ok|yeah|yep|build|now/.test(s);
+    if (isYes) return { text:"Generating the outline now.", stage:'generating', knowledge, action:'generate' };
+    return { text:`Got it — what's the critical thing to add?`, stage:'pre_generate', knowledge };
+  }
+
+  if (stage === 'pre_generate') {
+    return { text:"Good. Generating the outline now.", stage:'generating', knowledge, action:'generate' };
+  }
+
+  if (stage === 'done') {
+    const beatMatch = DECK_BEATS.find(b => s.includes(b.title.toLowerCase()) || s.includes(b.id));
+    if (beatMatch) {
+      return {
+        text:`The "${beatMatch.title}" section — what specifically needs to change? Is the framing off, or does it need more specificity somewhere?`,
+        stage:'refining', refineBeat:beatMatch.id, knowledge
+      };
+    }
+    return { text:"What would you like to adjust — a specific section, the narrative order, or something about the tone?", stage:'done', knowledge };
+  }
+
+  return { text:"What would you like to refine?", stage:'done', knowledge };
+}
+
+// ═══════════════════════════════════════════
+// COMPONENTS
+// ═══════════════════════════════════════════
+
+function Header({ knowledge }) {
+  const has = knowledge?.moment;
+  return (
+    <header style={{borderBottom:'1px solid #181818'}} className="flex items-center justify-between px-6 py-3.5">
+      <div className="flex items-center gap-3">
+        <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{background:'#FF385C'}}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+        </div>
+        <span className="font-semibold text-sm tracking-tight" style={{color:'#f0f0f0'}}>Host Education Builder</span>
+        <span className="text-xs px-2 py-0.5 rounded-full" style={{color:'#555',background:'#181818'}}>beta</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {has ? (
+          <>
+            <span className="text-xs px-2.5 py-1 rounded-full font-medium" style={{color:'#FF385C',background:'#FF385C12',border:'1px solid #FF385C22'}}>
+              {MOMENT_LABELS[knowledge.moment]||knowledge.moment}
+            </span>
+            <span className="text-xs px-2.5 py-1 rounded-full" style={{color:'#555',background:'#141414',border:'1px solid #222'}}>
+              {knowledge.mode === 'observational' ? 'Observational' : 'Exploratory'}
+            </span>
+          </>
+        ) : (
+          <span className="text-xs" style={{color:'#333'}}>No moment selected</span>
+        )}
+        <button className="text-xs px-3 py-1.5 rounded-full ml-1"
+          style={{color:'#FF385C',border:'1px solid #FF385C30'}}
+          onMouseEnter={e=>{e.currentTarget.style.background='#FF385C';e.currentTarget.style.color='white'}}
+          onMouseLeave={e=>{e.currentTarget.style.background='transparent';e.currentTarget.style.color='#FF385C'}}
+        >+ New Moment</button>
+      </div>
+    </header>
+  );
+}
+
+function ThinkingDots() {
+  return (
+    <div className="flex items-center gap-1.5 py-1">
+      {[0,1,2].map(i=>(
+        <div key={i} className="thinking-dot w-1.5 h-1.5 rounded-full" style={{background:'#FF385C',animationDelay:`${i*.2}s`}}/>
+      ))}
+    </div>
+  );
+}
+
+function ChatMsg({ msg }) {
+  if (msg.role === 'user') {
+    return (
+      <div className="fade-in mb-6 flex justify-end">
+        <div className="max-w-xs text-sm leading-relaxed px-4 py-3 rounded-2xl rounded-tr-sm" style={{background:'#1e1e1e',color:'#f0f0f0'}}>{msg.text}</div>
+      </div>
+    );
+  }
+  return (
+    <div className="fade-in mb-7">
+      <div className="flex items-center gap-2 mb-2.5">
+        <div className="w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center" style={{background:'#FF385C'}}>
+          <svg width="8" height="8" viewBox="0 0 24 24" fill="white"><circle cx="12" cy="12" r="5"/></svg>
+        </div>
+        <span className="text-xs font-medium" style={{color:'#555'}}>Strategist</span>
+      </div>
+      <div style={{paddingLeft:'28px'}}>
+        {msg.text.split('\n').map((line,i)=>
+          line.trim()==='' ? <div key={i} style={{height:'7px'}}/> :
+          <p key={i} className="text-sm leading-relaxed" style={{color:'#c0c0c0'}}>{line}</p>
+        )}
+        {msg.isGenerating && (
+          <div className="mt-3 text-xs px-3 py-2 rounded-lg" style={{color:'#FF385C',background:'#FF385C0f',border:'1px solid #FF385C1f'}}>
+            Outline generated → see Deck Outline tab
+          </div>
+        )}
+        {msg.refinements && msg.refinements.length > 0 && (
+          <div className="mt-3 text-xs px-3 py-2 rounded-lg" style={{color:'#888',background:'#141414',border:'1px solid #222'}}>
+            <span style={{color:'#555',fontWeight:600}}>Worth a closer look: </span>
+            {msg.refinements.join(' · ')}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChatPanel({ messages, input, setInput, onSend, thinking }) {
+  const bottomRef = useRef(null);
+  useEffect(()=>{ bottomRef.current?.scrollIntoView({behavior:'smooth'}); },[messages,thinking]);
+  return (
+    <div className="flex flex-col" style={{width:'54%',borderRight:'1px solid #181818'}}>
+      <div className="flex-1 overflow-y-auto scrollbar-hide" style={{padding:'32px 32px 12px'}}>
+        {messages.map((m,i)=><ChatMsg key={i} msg={m}/>)}
+        {thinking && <div className="fade-in pl-7 mb-4"><ThinkingDots/></div>}
+        <div ref={bottomRef}/>
+      </div>
+      <div style={{padding:'0 20px 20px'}}>
+        <div className="flex items-end gap-3 rounded-2xl" style={{background:'#141414',border:'1px solid #252525',padding:'11px 13px'}}>
+          <textarea value={input}
+            onChange={e=>{setInput(e.target.value);e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,110)+'px'}}
+            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(input.trim())onSend()}}}
+            placeholder="Share what you know, what you're worried about, or what you've observed..."
+            rows={1} className="flex-1 bg-transparent text-sm resize-none outline-none"
+            style={{color:'#f0f0f0',minHeight:'21px',maxHeight:'110px',lineHeight:'1.5'}}
+          />
+          <button onClick={onSend} disabled={!input.trim()||thinking}
+            className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center transition-all"
+            style={{background:input.trim()&&!thinking?'#FF385C':'#1e1e1e',cursor:input.trim()&&!thinking?'pointer':'not-allowed'}}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+        <p className="text-center text-xs mt-2" style={{color:'#252525'}}>Enter to send · Shift+Enter for new line</p>
+      </div>
+    </div>
+  );
+}
+
+// ── Right panel ───────────────────────────
+
+function AreaChip({ area, active, onClick }) {
+  const cat = FOCUS_CATS.find(c=>c.id===area.cat);
+  return (
+    <button onClick={()=>onClick(area.id)} className="text-xs px-2.5 py-1.5 rounded-lg transition-all pop-in"
+      style={{color:active?'white':'#555',background:active?cat.color+'20':'#111',border:`1px solid ${active?cat.color+'44':'#1e1e1e'}`,cursor:'pointer'}}
+      onMouseEnter={e=>{if(!active){e.currentTarget.style.color=cat.color;e.currentTarget.style.borderColor=cat.color+'30'}}}
+      onMouseLeave={e=>{if(!active){e.currentTarget.style.color='#555';e.currentTarget.style.borderColor='#1e1e1e'}}}
+    >{area.label}</button>
+  );
+}
+
+function FocusAreasPanel({ activeAreas, onToggle, onConfirm, stage }) {
+  const { counts, total, missing } = analyzeBalance(activeAreas);
+  const canConfirm = activeAreas.length > 0 && stage === 'focus_review';
+
+  let balanceNote = null;
+  if (total >= 3) {
+    if (missing.includes('emotional') && missing.includes('narrative')) {
+      balanceNote = "Good operational coverage. You'll probably also want guidance around the emotional and storytelling side — that's usually where the host experience differentiates itself.";
+    } else if (missing.includes('emotional')) {
+      balanceNote = "Worth adding some emotional guidance — hosts need to understand the guest's inner experience, not just the logistics.";
+    } else if (missing.includes('operational') && total > 3) {
+      balanceNote = "Strong emotional framing. Make sure the operational side is covered — hosts need both the why and the how.";
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div style={{padding:'16px 20px 14px',borderBottom:'1px solid #181818'}}>
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold" style={{color:'#e0e0e0'}}>Host Focus Areas</h3>
+            <p className="text-xs mt-0.5" style={{color:'#3a3a3a'}}>{activeAreas.length > 0 ? `${activeAreas.length} selected` : 'Select what applies'}</p>
+          </div>
+          {total > 0 && (
+            <div className="flex gap-1">
+              {FOCUS_CATS.map(cat => {
+                const n = activeAreas.filter(id=>ALL_AREAS.find(a=>a.id===id)?.cat===cat.id).length;
+                return n > 0 ? <span key={cat.id} className="text-xs px-2 py-0.5 rounded-full" style={{background:cat.color+'14',color:cat.color,border:`1px solid ${cat.color}22`,fontSize:'10px'}}>{n}</span> : null;
+              })}
+            </div>
+          )}
+        </div>
+        {total > 0 && (
+          <div className="flex gap-0.5 mt-2.5 rounded-full overflow-hidden" style={{height:'2px'}}>
+            {FOCUS_CATS.map(cat => {
+              const n = activeAreas.filter(id=>ALL_AREAS.find(a=>a.id===id)?.cat===cat.id).length;
+              return <div key={cat.id} style={{width:`${total?(n/total)*100:0}%`,background:cat.color,transition:'width .5s'}}/>;
+            })}
+          </div>
+        )}
+      </div>
+      <div className="flex-1 overflow-y-auto scrollbar-hide" style={{padding:'14px 18px 8px'}}>
+        {FOCUS_CATS.map(cat => (
+          <div key={cat.id} className="mb-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="w-1.5 h-1.5 rounded-full" style={{background:cat.color}}/>
+              <span className="text-xs font-medium" style={{color:cat.color+'bb'}}>{cat.label}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {ALL_AREAS.filter(a=>a.cat===cat.id).map(area=>(
+                <AreaChip key={area.id} area={area} active={activeAreas.includes(area.id)} onClick={onToggle}/>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {balanceNote && (
+        <div style={{padding:'0 18px 10px'}}>
+          <div className="text-xs px-3 py-2 rounded-lg leading-relaxed" style={{color:'#777',background:'#141414',border:'1px solid #1e1e1e'}}>{balanceNote}</div>
+        </div>
+      )}
+      <div style={{padding:'10px 18px 16px',borderTop:'1px solid #181818'}}>
+        <button onClick={()=>onConfirm(activeAreas)} disabled={!canConfirm}
+          className="w-full text-sm py-2.5 rounded-xl transition-all"
+          style={{background:canConfirm?'#FF385C':'#111',color:canConfirm?'white':'#333',border:`1px solid ${canConfirm?'#FF385C':'#1e1e1e'}`,cursor:canConfirm?'pointer':'not-allowed'}}>
+          {stage==='focus_review'?`Set ${activeAreas.length} focus areas →`:activeAreas.length>0?'Focus areas set':'Nothing selected yet'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function JourneyPanel({ activeAreas, moment }) {
+  const map = buildJourneyMap(activeAreas, moment);
+  const hasAny = map.some(p=>p.areas.length>0);
+
+  if (!hasAny) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <p className="text-sm text-center px-8" style={{color:'#2e2e2e'}}>Confirm focus areas to populate the journey map</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div style={{padding:'16px 20px 14px',borderBottom:'1px solid #181818'}}>
+        <h3 className="text-sm font-semibold" style={{color:'#e0e0e0'}}>Journey Map</h3>
+        <p className="text-xs mt-0.5" style={{color:'#3a3a3a'}}>Host responsibilities across the guest arc</p>
+      </div>
+      <div className="flex-1 overflow-y-auto scrollbar-hide" style={{padding:'12px 18px'}}>
+        {map.map((phase,i)=>{
+          const empty = phase.areas.length===0;
+          const isPeak = phase.id==='peak';
+          return (
+            <div key={phase.id} className="mb-2 flex items-stretch gap-3">
+              <div className="flex flex-col items-center flex-shrink-0" style={{width:'18px'}}>
+                <div className="w-2 h-2 rounded-full mt-2.5" style={{background:isPeak?'#FF385C':empty?'#1e1e1e':'#3a3a3a'}}/>
+                {i<map.length-1&&<div className="flex-1 w-px mt-1" style={{background:'#1a1a1a'}}/>}
+              </div>
+              <div className="flex-1 pb-3">
+                <div className="rounded-xl px-3 py-2.5" style={{background:isPeak?'#FF385C08':empty?'#0a0a0a':'#141414',border:`1px solid ${isPeak?'#FF385C1f':empty?'#131313':'#1e1e1e'}`}}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold" style={{color:isPeak?'#FF385C':empty?'#252525':'#d0d0d0'}}>{phase.label}</span>
+                    {isPeak&&<span className="text-xs" style={{color:'#FF385C',fontSize:'9px'}}>peak</span>}
+                  </div>
+                  {!empty&&(
+                    <>
+                      <p className="text-xs mb-1.5" style={{color:'#484848',lineHeight:'1.45'}}>{phase.role}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {phase.areas.map(id=>{
+                          const a=ALL_AREAS.find(x=>x.id===id);
+                          const c=FOCUS_CATS.find(x=>x.id===a?.cat);
+                          return a?<span key={id} className="text-xs px-1.5 py-0.5 rounded" style={{color:c.color+'bb',background:c.color+'10',fontSize:'10px'}}>{a.label}</span>:null;
+                        })}
+                      </div>
+                    </>
+                  )}
+                  {empty&&<p className="text-xs" style={{color:'#222'}}>No focus areas yet</p>}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DeckPanel({ beats, highlighted, generated, moment }) {
+  const populated = beats.filter(b=>b.status==='populated').length;
+
+  function exportDeck() {
+    const label = MOMENT_LABELS[moment] || 'Custom Activation';
+    const date  = new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+    const divider = '─'.repeat(48);
+
+    const lines = [
+      `HOST EDUCATION DECK`,
+      label.toUpperCase(),
+      `Draft · ${date}`,
+      '',
+    ];
+
+    beats.filter(b => b.status === 'populated').forEach((beat, i) => {
+      lines.push(divider);
+      lines.push(`${i + 1}. ${beat.title.toUpperCase()}`);
+      lines.push(divider);
+      lines.push(beat.content || '');
+      lines.push('');
+    });
+
+    lines.push(divider);
+    lines.push('PLATFORM NOTE');
+    lines.push(divider);
+    lines.push('Avoid guarantees about outcomes or conditions. Frame host responsibilities as guidance, not promises.');
+    lines.push('');
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `host-education-${moment || 'draft'}-${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <div className="flex flex-col h-full">
+      <div style={{padding:'16px 20px 14px',borderBottom:'1px solid #181818'}}>
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-sm font-semibold" style={{color:'#e0e0e0'}}>Deck Outline</h3>
+            <p className="text-xs mt-0.5" style={{color:'#3a3a3a'}}>Story beats · not slides yet</p>
+          </div>
+          <div className="text-right">
+            <span className="text-sm font-semibold" style={{color:populated>0?'#FF385C':'#2a2a2a'}}>{populated}/{beats.length}</span>
+            <p className="text-xs" style={{color:'#3a3a3a'}}>sections</p>
+          </div>
+        </div>
+        <div className="mt-3 rounded-full overflow-hidden" style={{height:'2px',background:'#1a1a1a'}}>
+          <div className="rounded-full transition-all duration-700" style={{width:`${(populated/beats.length)*100}%`,height:'100%',background:'#FF385C'}}/>
+        </div>
+      </div>
+      <div className="flex-1 overflow-y-auto scrollbar-hide" style={{padding:'12px 16px 8px'}}>
+        {beats.map(beat=>{
+          const lit = beat.id===highlighted||beat.status==='populated';
+          const isSensitive = PLATFORM_SENSITIVE.has(beat.id);
+          return (
+            <div key={beat.id} className="rounded-xl mb-1.5 transition-all duration-500"
+              style={{border:`1px solid ${beat.id===highlighted?'#FF385C33':lit?'#222':'#141414'}`,background:beat.id===highlighted?'#FF385C07':lit?'#141414':'#0e0e0e',padding:'9px 13px'}}>
+              <div className="flex items-center gap-2.5">
+                <div className="flex-shrink-0 rounded-full transition-all duration-500" style={{width:'6px',height:'6px',background:lit?'#FF385C':'transparent',border:lit?'none':'1px solid #242424'}}/>
+                <span className="text-xs font-medium flex-1" style={{color:lit?'#d8d8d8':'#2e2e2e'}}>{beat.title}</span>
+                {beat.id==='journey'&&lit&&<span className="text-xs rounded-full px-1.5 py-0.5" style={{color:'#22d3ee',background:'#22d3ee10',fontSize:'9px'}}>arc</span>}
+                {isSensitive&&lit&&<span className="text-xs rounded-full px-1.5 py-0.5" style={{color:'#f59e0b',background:'#f59e0b10',fontSize:'9px'}}>review</span>}
+                {beat.id===highlighted&&<span className="text-xs rounded-full px-1.5 py-0.5" style={{color:'#FF385C',background:'#FF385C10',fontSize:'9px'}}>drafting</span>}
+              </div>
+              {lit&&beat.content&&(
+                <p className="text-xs leading-relaxed mt-1.5" style={{color:'#3e3e3e',paddingLeft:'18px',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}}>
+                  {beat.content}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {generated && (
+        <div style={{padding:'0 16px 12px'}}>
+          <div className="text-xs px-3 py-2 rounded-lg leading-relaxed" style={{color:'#555',background:'#0e0e0e',border:'1px solid #1a1a1a'}}>
+            <span style={{color:'#f59e0b',fontWeight:500}}>Platform note: </span>
+            Avoid guarantees about outcomes or conditions. Frame host responsibilities as guidance, not promises.
+          </div>
+        </div>
+      )}
+
+      <div style={{padding:'8px 16px 16px',borderTop:'1px solid #181818'}}>
+        <div className="flex gap-1.5 mb-2">
+          {['Narrative','Teaching','Operational'].map(v=>(
+            <button key={v} className="text-xs px-2.5 py-1.5 rounded-lg flex-1 transition-all"
+              style={{color:'#363636',background:'#0e0e0e',border:'1px solid #1a1a1a',cursor:'pointer'}}
+              onMouseEnter={e=>{e.currentTarget.style.color='#FF385C';e.currentTarget.style.borderColor='#FF385C22'}}
+              onMouseLeave={e=>{e.currentTarget.style.color='#363636';e.currentTarget.style.borderColor='#1a1a1a'}}
+            >{v}</button>
+          ))}
+        </div>
+        <button disabled={!generated} onClick={generated ? exportDeck : undefined}
+          className="w-full text-sm py-2.5 rounded-xl transition-all"
+          style={{background:generated?'#FF385C':'#0e0e0e',color:generated?'white':'#252525',border:`1px solid ${generated?'#FF385C':'#1a1a1a'}`,cursor:generated?'pointer':'not-allowed'}}>
+          Export to Slides →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RightPanel({ tab, setTab, activeAreas, onToggleArea, onConfirmAreas, convStage, beats, highlighted, generated, moment }) {
+  const tabs = [
+    { id:'focus',   label:'Focus Areas'  },
+    { id:'journey', label:'Journey Map'  },
+    { id:'deck',    label:'Deck Outline' },
+  ];
+  return (
+    <div className="flex flex-col" style={{width:'46%'}}>
+      <div className="flex items-center gap-0.5 px-4" style={{paddingTop:'10px',borderBottom:'1px solid #181818',flexShrink:0}}>
+        {tabs.map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)}
+            className="text-xs px-4 py-2 transition-all"
+            style={{color:tab===t.id?'#FF385C':'#3e3e3e',cursor:'pointer',borderBottom:tab===t.id?'2px solid #FF385C':'2px solid transparent',background:'transparent'}}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-hidden">
+        {tab==='focus'   && <FocusAreasPanel activeAreas={activeAreas} onToggle={onToggleArea} onConfirm={onConfirmAreas} stage={convStage}/>}
+        {tab==='journey' && <JourneyPanel activeAreas={activeAreas} moment={moment}/>}
+        {tab==='deck'    && <DeckPanel beats={beats} highlighted={highlighted} generated={generated} moment={moment}/>}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════
+// APP
+// ═══════════════════════════════════════════
+
+// Which sections may benefit from more field context
+const NEEDS_REFINEMENT = new Set(['mistakes', 'operational', 'success']);
+
+function App() {
+  const [messages,     setMessages]     = useState([{role:'ai',text:"What moment are you building this for? Tell me about the event, who's the host type, and where you are in the process — starting fresh or working from field learnings?"}]);
+  const [input,        setInput]        = useState('');
+  const [thinking,     setThinking]     = useState(false);
+  const [convStage,    setConvStage]    = useState('initial');
+  const [knowledge,    setKnowledge]    = useState({moment:null,mode:null});
+  const [activeAreas,  setActiveAreas]  = useState([]);
+  const [rightTab,     setRightTab]     = useState('focus');
+  const [beats,        setBeats]        = useState(DECK_BEATS.map(b=>({...b,status:'empty',content:null})));
+  const [highlighted,  setHighlighted]  = useState(null);
+  const [generated,    setGenerated]    = useState(false);
+
+  const generateOutline = useCallback((moment) => {
+    DECK_BEATS.forEach((beat, i) => {
+      setTimeout(() => {
+        setBeats(prev => prev.map(b => b.id===beat.id ? {...b,status:'populated',content:getBeatContent(beat.id,moment)} : b));
+        setHighlighted(beat.id);
+        setTimeout(() => setHighlighted(null), 500);
+      }, i * 100);
+    });
+    setTimeout(() => {
+      setGenerated(true);
+      setRightTab('deck');
+    }, DECK_BEATS.length * 100 + 400);
+  }, []);
+
+  const handleSend = useCallback((overrideText) => {
+    const text = (overrideText ?? input).trim();
+    if (!text || thinking) return;
+    if (!overrideText) setInput('');
+    setMessages(prev => [...prev, {role:'user',text}]);
+    setThinking(true);
+
+    const resp = generateResponse(text, convStage, knowledge);
+    const delay = 850 + Math.random() * 500;
+
+    setTimeout(() => {
+      setThinking(false);
+
+      if (resp.action === 'generate') {
+        const moment = resp.knowledge?.moment || knowledge.moment;
+        // Identify sections that may need refinement
+        const refSections = DECK_BEATS.filter(b=>NEEDS_REFINEMENT.has(b.id)).map(b=>b.title);
+        const refinements = refSections.slice(0,2).map(t => `"${t}" may want more specificity`);
+
+        setMessages(prev => [...prev, {
+          role:'ai',
+          text:`Here's a first draft based on what we discussed. The structure is solid — a couple of sections will want more specificity once you have field context.`,
+          isGenerating:true,
+          refinements,
+        }]);
+        setConvStage('done');
+        if (resp.knowledge) setKnowledge(resp.knowledge);
+        setTimeout(() => generateOutline(moment), 400);
+        return;
+      }
+
+      setMessages(prev => [...prev, {role:'ai',text:resp.text}]);
+      setConvStage(resp.stage);
+      if (resp.knowledge) setKnowledge(resp.knowledge);
+
+      if (resp.areas?.length) {
+        setActiveAreas(prev => [...new Set([...prev, ...resp.areas])]);
+      }
+    }, delay);
+  }, [input, thinking, convStage, knowledge, generateOutline]);
+
+  const handleConfirmAreas = useCallback((areas) => {
+    const names = areas.map(id=>ALL_AREAS.find(a=>a.id===id)?.label).filter(Boolean);
+    const summary = `${names.slice(0,3).join(', ')}${names.length>3?` + ${names.length-3} more`:''}`;
+    handleSend(`Focus areas set: ${summary}`);
+    setRightTab('journey');
+  }, [handleSend]);
+
+  const handleToggleArea = useCallback((id) => {
+    setActiveAreas(prev => prev.includes(id) ? prev.filter(x=>x!==id) : [...prev,id]);
+  }, []);
+
+  return (
+    <div className="flex flex-col" style={{height:'100vh',background:'#0d0d0d',color:'#f0f0f0'}}>
+      <Header knowledge={knowledge}/>
+      <div className="flex flex-1 overflow-hidden">
+        <ChatPanel messages={messages} input={input} setInput={setInput} onSend={()=>handleSend()} thinking={thinking}/>
+        <RightPanel
+          tab={rightTab} setTab={setRightTab}
+          activeAreas={activeAreas} onToggleArea={handleToggleArea} onConfirmAreas={handleConfirmAreas}
+          convStage={convStage} beats={beats} highlighted={highlighted} generated={generated}
+          moment={knowledge.moment}
+        />
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
